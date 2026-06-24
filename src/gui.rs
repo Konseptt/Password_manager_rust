@@ -150,23 +150,7 @@ impl PasswordManagerApp {
                 if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) 
                     || ui.button(RichText::new("Retrieve").size(16.0)).clicked() 
                 {
-                    if let Some(pm) = self.pm.lock().unwrap().as_ref() {
-                        match pm.get_password(&self.website) {
-                            Ok((username, password)) => {
-                                self.username = username;
-                                self.password = password.clone();
-                                // Copy password to clipboard automatically
-                                if let Ok(mut ctx) = ClipboardContext::new() {
-                                    if let Ok(_) = ctx.set_contents(password) {
-                                        self.message = "Password retrieved and copied to clipboard".to_string();
-                                    } else {
-                                        self.message = "Password retrieved but clipboard copy failed".to_string();
-                                    }
-                                }
-                            }
-                            Err(e) => self.message = format!("Error: {}", e),
-                        }
-                    }
+                    self.retrieve_password();
                 }
             });
 
@@ -246,8 +230,15 @@ impl PasswordManagerApp {
             match pm.get_password(&self.website) {
                 Ok((username, password)) => {
                     self.username = username;
-                    self.password = password;
-                    self.message = "Password retrieved successfully".to_string();
+                    self.password = password.clone();
+                    // Copy password to clipboard automatically
+                    if let Ok(mut ctx) = ClipboardContext::new() {
+                        if let Ok(_) = ctx.set_contents(password) {
+                            self.message = "Password retrieved and copied to clipboard".to_string();
+                        } else {
+                            self.message = "Password retrieved but clipboard copy failed".to_string();
+                        }
+                    }
                 }
                 Err(e) => self.message = format!("Error: {}", e),
             }
