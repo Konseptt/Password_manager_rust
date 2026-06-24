@@ -31,8 +31,8 @@ impl Default for PasswordManagerApp {
     }
 }
 
-impl eframe::App for PasswordManagerApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+impl PasswordManagerApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let visuals = egui::Visuals {
             dark_mode: true,
             panel_fill: egui::Color32::from_rgb(32, 33, 36),
@@ -43,8 +43,13 @@ impl eframe::App for PasswordManagerApp {
             hyperlink_color: egui::Color32::from_rgb(90, 170, 255),
             ..Default::default()
         };
-        ctx.set_visuals(visuals);
+        cc.egui_ctx.set_visuals(visuals);
+        Self::default()
+    }
+}
 
+impl eframe::App for PasswordManagerApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 if !self.initialized {
