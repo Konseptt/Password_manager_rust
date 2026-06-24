@@ -12,6 +12,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Password Manager",
         native_options,
-        Box::new(|_cc| Box::new(PasswordManagerApp::default())),
+        Box::new(|cc| Box::new(PasswordManagerApp::new(cc))),
     )
 }
