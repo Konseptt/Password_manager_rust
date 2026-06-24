@@ -187,6 +187,24 @@ mod tests {
     }
 
     #[test]
+    fn test_uninitialized_state() {
+        let test_file = "test_passwords_uninitialized.enc";
+        cleanup_file(test_file);
+
+        let mut pm = PasswordManager::new(test_file);
+
+        let store_result = pm.store_password("https://example.com", "testuser", "testpassword123");
+        assert!(store_result.is_err(), "Expected an error when storing a password in an uninitialized manager.");
+        assert_eq!(store_result.unwrap_err().to_string(), "Not initialized");
+
+        let get_result = pm.get_password("https://example.com");
+        assert!(get_result.is_err(), "Expected an error when getting a password from an uninitialized manager.");
+        assert_eq!(get_result.unwrap_err().to_string(), "Not initialized");
+
+        cleanup_file(test_file);
+    }
+
+    #[test]
     fn test_new_password_manager() {
         let test_file = "test_passwords_new.enc";
         cleanup_file(test_file); // Ensure clean state before test
