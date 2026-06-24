@@ -259,6 +259,24 @@ mod tests {
     }
 
     #[test]
+    fn test_uninitialized_state_errors() {
+        let test_file = "test_passwords_uninitialized.enc";
+        cleanup_file(test_file);
+
+        let mut pm = PasswordManager::new(test_file);
+
+        let result_store = pm.store_password("https://example.com", "user", "pass");
+        assert!(result_store.is_err(), "Expected error when storing without initialization");
+        assert_eq!(result_store.unwrap_err().to_string(), "Not initialized");
+
+        let result_get = pm.get_password("https://example.com");
+        assert!(result_get.is_err(), "Expected error when getting without initialization");
+        assert_eq!(result_get.unwrap_err().to_string(), "Not initialized");
+
+        cleanup_file(test_file);
+    }
+
+    #[test]
     fn test_import_from_csv_basic() {
         let csv_file_path = "test_import_data.csv";
         let pm_file_path = "test_passwords_import.enc";
