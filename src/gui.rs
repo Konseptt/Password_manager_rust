@@ -1,7 +1,6 @@
 use crate::password_manager::PasswordManager;
 use eframe::egui::{self, RichText};
 use std::sync::{Arc, Mutex};
-use copypasta::{ClipboardContext, ClipboardProvider};
 
 pub struct PasswordManagerApp {
     pm: Arc<Mutex<Option<PasswordManager>>>,
@@ -156,13 +155,8 @@ impl PasswordManagerApp {
                                 self.username = username;
                                 self.password = password.clone();
                                 // Copy password to clipboard automatically
-                                if let Ok(mut ctx) = ClipboardContext::new() {
-                                    if let Ok(_) = ctx.set_contents(password) {
-                                        self.message = "Password retrieved and copied to clipboard".to_string();
-                                    } else {
-                                        self.message = "Password retrieved but clipboard copy failed".to_string();
-                                    }
-                                }
+                                ui.output_mut(|o| o.copied_text = password);
+                                self.message = "Password retrieved and copied to clipboard".to_string();
                             }
                             Err(e) => self.message = format!("Error: {}", e),
                         }
@@ -198,7 +192,7 @@ impl PasswordManagerApp {
                 );
 
                 if ui.button(RichText::new("Generate").size(16.0)).clicked() {
-                    self.generate_and_copy_password();
+                    self.generate_and_copy_password(ui);
                 }
             });
         });
@@ -226,31 +220,14 @@ impl PasswordManagerApp {
         });
     }
 
-    fn generate_and_copy_password(&mut self) {
+    fn generate_and_copy_password(&mut self, ui: &mut egui::Ui) {
         if let Some(pm) = self.pm.lock().unwrap().as_ref() {
             let length = self.password_length.parse().unwrap_or(16);
             self.password = pm.generate_password(length);
 
             // Copy to clipboard
-            if let Ok(mut ctx) = ClipboardContext::new() {
-                match ctx.set_contents(self.password.clone()) {
-                    Ok(_) => self.message = "Password generated and copied to clipboard".to_string(),
-                    Err(e) => self.message = format!("Generated but failed to copy: {}", e),
-                }
-            }
-        }
-    }
-
-    fn retrieve_password(&mut self) {
-        if let Some(pm) = self.pm.lock().unwrap().as_ref() {
-            match pm.get_password(&self.website) {
-                Ok((username, password)) => {
-                    self.username = username;
-                    self.password = password;
-                    self.message = "Password retrieved successfully".to_string();
-                }
-                Err(e) => self.message = format!("Error: {}", e),
-            }
+            ui.output_mut(|o| o.copied_text = self.password.clone());
+            self.message = "Password generated and copied to clipboard".to_string();
         }
     }
 
