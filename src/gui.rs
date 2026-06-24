@@ -1,6 +1,6 @@
 use crate::password_manager::PasswordManager;
 use eframe::egui::{self, RichText};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use copypasta::{ClipboardContext, ClipboardProvider};
 
 pub struct PasswordManagerApp {
@@ -13,6 +13,8 @@ pub struct PasswordManagerApp {
     password_length: String,
     initialized: bool,
     csv_path_input: String,
+    login_rx: Option<mpsc::Receiver<Result<(), String>>>,
+    is_logging_in: bool,
 }
 
 impl Default for PasswordManagerApp {
@@ -27,12 +29,30 @@ impl Default for PasswordManagerApp {
             message: String::new(),
             password_length: "16".to_string(),
             initialized: false,
+            login_rx: None,
+            is_logging_in: false,
         }
     }
 }
 
 impl eframe::App for PasswordManagerApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(rx) = &self.login_rx {
+            if let Ok(result) = rx.try_recv() {
+                self.is_logging_in = false;
+                self.login_rx = None;
+                match result {
+                    Ok(_) => {
+                        self.initialized = true;
+                        self.message = "Initialized successfully".to_string();
+                    }
+                    Err(err) => {
+                        self.message = err;
+                    }
+                }
+            }
+        }
+
         let visuals = egui::Visuals {
             dark_mode: true,
             panel_fill: egui::Color32::from_rgb(32, 33, 36),
@@ -53,18 +73,24 @@ impl eframe::App for PasswordManagerApp {
 
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Master Password: ").size(16.0));
-                        let response = ui.add(
+                        let response = ui.add_enabled(
+                            !self.is_logging_in,
                             egui::TextEdit::singleline(&mut self.master_password)
                                 .password(true)
                                 .desired_width(200.0)
                         );
-                        if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            self.try_login();
+                        if !self.is_logging_in && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            self.try_login(ctx.clone());
                         }
                     });
 
-                    if ui.button(RichText::new("Login").size(16.0)).clicked() {
-                        self.try_login();
+                    if self.is_logging_in {
+                        ui.add(egui::Spinner::new());
+                        ui.label("Logging in...");
+                    } else {
+                        if ui.button(RichText::new("Login").size(16.0)).clicked() {
+                            self.try_login(ctx.clone());
+                        }
                     }
                 } else {
                     self.render_main_interface(ui);
@@ -99,15 +125,33 @@ impl PasswordManagerApp {
         self.draw_import_section(ui);
     }
 
-    fn try_login(&mut self) {
-        if let Some(pm) = self.pm.lock().unwrap().as_mut() {
-            if pm.initialize(&self.master_password).is_ok() {
-                self.initialized = true;
-                self.message = "Initialized successfully".to_string();
-            } else {
-                self.message = "Initialization failed".to_string();
+    fn try_login(&mut self, ctx: egui::Context) {
+        self.is_logging_in = true;
+        self.message = "Logging in...".to_string();
+
+        let (tx, rx) = mpsc::channel();
+        self.login_rx = Some(rx);
+
+        let pm_arc = Arc::clone(&self.pm);
+        let password = self.master_password.clone();
+
+        std::thread::spawn(move || {
+            let mut result_sent = false;
+            if let Ok(mut pm_guard) = pm_arc.lock() {
+                if let Some(pm) = pm_guard.as_mut() {
+                    if pm.initialize(&password).is_ok() {
+                        let _ = tx.send(Ok(()));
+                    } else {
+                        let _ = tx.send(Err("Initialization failed".to_string()));
+                    }
+                    result_sent = true;
+                }
             }
-        }
+            if !result_sent {
+                let _ = tx.send(Err("Could not lock password manager".to_string()));
+            }
+            ctx.request_repaint();
+        });
     }
 
     fn draw_store_section(&mut self, ui: &mut egui::Ui) {
