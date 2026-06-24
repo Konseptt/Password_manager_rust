@@ -16,3 +16,7 @@ rpassword = "7.2"
 winapi = { version = "0.3", features = ["winuser", "windef"] }
 csv = "1.1"  # Added CSV crate for importing passwords
 copypasta = "0.8.0"  # Added Copypasta crate for clipboard operations
+
+[[bin]]
+name = "bench"
+path = "src/bin_bench.rs"
