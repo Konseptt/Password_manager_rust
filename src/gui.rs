@@ -1,7 +1,7 @@
 use crate::password_manager::PasswordManager;
+use copypasta::{ClipboardContext, ClipboardProvider};
 use eframe::egui::{self, RichText};
 use std::sync::{Arc, Mutex};
-use copypasta::{ClipboardContext, ClipboardProvider};
 
 pub struct PasswordManagerApp {
     pm: Arc<Mutex<Option<PasswordManager>>>,
@@ -56,7 +56,7 @@ impl eframe::App for PasswordManagerApp {
                         let response = ui.add(
                             egui::TextEdit::singleline(&mut self.master_password)
                                 .password(true)
-                                .desired_width(200.0)
+                                .desired_width(200.0),
                         );
                         if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             self.try_login();
@@ -127,12 +127,17 @@ impl PasswordManagerApp {
 
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Password:").size(16.0));
-                ui.add(egui::TextEdit::singleline(&mut self.password)
-                    .password(true)
-                    .desired_width(200.0));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.password)
+                        .password(true)
+                        .desired_width(200.0),
+                );
             });
 
-            if ui.button(RichText::new("Store Password").size(16.0)).clicked() {
+            if ui
+                .button(RichText::new("Store Password").size(16.0))
+                .clicked()
+            {
                 self.store_current_password();
             }
         });
@@ -146,9 +151,9 @@ impl PasswordManagerApp {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Website:").size(16.0));
                 let response = ui.text_edit_singleline(&mut self.website);
-                
-                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) 
-                    || ui.button(RichText::new("Retrieve").size(16.0)).clicked() 
+
+                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    || ui.button(RichText::new("Retrieve").size(16.0)).clicked()
                 {
                     if let Some(pm) = self.pm.lock().unwrap().as_ref() {
                         match pm.get_password(&self.website) {
@@ -157,10 +162,13 @@ impl PasswordManagerApp {
                                 self.password = password.clone();
                                 // Copy password to clipboard automatically
                                 if let Ok(mut ctx) = ClipboardContext::new() {
-                                    if let Ok(_) = ctx.set_contents(password) {
-                                        self.message = "Password retrieved and copied to clipboard".to_string();
+                                    if ctx.set_contents(password).is_ok() {
+                                        self.message = "Password retrieved and copied to clipboard"
+                                            .to_string();
                                     } else {
-                                        self.message = "Password retrieved but clipboard copy failed".to_string();
+                                        self.message =
+                                            "Password retrieved but clipboard copy failed"
+                                                .to_string();
                                     }
                                 }
                             }
@@ -174,11 +182,19 @@ impl PasswordManagerApp {
             if !self.username.is_empty() {
                 ui.add_space(5.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Username:").size(16.0).color(egui::Color32::LIGHT_BLUE));
+                    ui.label(
+                        RichText::new("Username:")
+                            .size(16.0)
+                            .color(egui::Color32::LIGHT_BLUE),
+                    );
                     ui.label(RichText::new(&self.username).size(16.0));
                 });
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Password:").size(16.0).color(egui::Color32::LIGHT_BLUE));
+                    ui.label(
+                        RichText::new("Password:")
+                            .size(16.0)
+                            .color(egui::Color32::LIGHT_BLUE),
+                    );
                     ui.label(RichText::new(&self.password).size(16.0));
                 });
             }
@@ -192,10 +208,7 @@ impl PasswordManagerApp {
 
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Length:").size(16.0));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.password_length)
-                        .desired_width(60.0)
-                );
+                ui.add(egui::TextEdit::singleline(&mut self.password_length).desired_width(60.0));
 
                 if ui.button(RichText::new("Generate").size(16.0)).clicked() {
                     self.generate_and_copy_password();
@@ -209,7 +222,10 @@ impl PasswordManagerApp {
             ui.heading(RichText::new("Import Passwords").size(18.0));
             ui.add_space(5.0);
 
-            if ui.button(RichText::new("Import from CSV").size(16.0)).clicked() {
+            if ui
+                .button(RichText::new("Import from CSV").size(16.0))
+                .clicked()
+            {
                 self.start_import();
             }
 
@@ -218,7 +234,7 @@ impl PasswordManagerApp {
                     ui.label(RichText::new("CSV Path:").size(16.0));
                     ui.text_edit_singleline(&mut self.csv_path_input);
                 });
-                
+
                 if ui.button(RichText::new("Load").size(16.0)).clicked() {
                     self.import_from_csv();
                 }
@@ -234,13 +250,16 @@ impl PasswordManagerApp {
             // Copy to clipboard
             if let Ok(mut ctx) = ClipboardContext::new() {
                 match ctx.set_contents(self.password.clone()) {
-                    Ok(_) => self.message = "Password generated and copied to clipboard".to_string(),
+                    Ok(_) => {
+                        self.message = "Password generated and copied to clipboard".to_string()
+                    }
                     Err(e) => self.message = format!("Generated but failed to copy: {}", e),
                 }
             }
         }
     }
 
+    #[allow(dead_code)]
     fn retrieve_password(&mut self) {
         if let Some(pm) = self.pm.lock().unwrap().as_ref() {
             match pm.get_password(&self.website) {

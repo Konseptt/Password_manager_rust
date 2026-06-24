@@ -3,10 +3,10 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit},
     XChaCha20Poly1305, XNonce,
 };
-use rand::{distributions::Alphanumeric, Rng, RngCore};  // Added RngCore
+use csv::ReaderBuilder;
+use rand::{distributions::Alphanumeric, Rng, RngCore}; // Added RngCore
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, fs, path::Path};
-use csv::ReaderBuilder;  // Added CSV reader
+use std::{collections::HashMap, fs, path::Path}; // Added CSV reader
 
 const SALT_LENGTH: usize = 32;
 const NONCE_LENGTH: usize = 24;
@@ -33,29 +33,36 @@ impl PasswordManager {
     pub fn new(file_path: &str) -> Self {
         let password_file = if Path::new(file_path).exists() {
             match fs::read_to_string(file_path) {
-                Ok(content) => {
-                    match serde_json::from_str(&content) {
-                        Ok(pf) => pf,
-                        Err(e) => {
-                            eprintln!("Error parsing password file {}: {}", file_path, e);
-                            PasswordFile {
-                                salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
-                                passwords: HashMap::new(),
-                            }
+                Ok(content) => match serde_json::from_str(&content) {
+                    Ok(pf) => pf,
+                    Err(e) => {
+                        eprintln!("Error parsing password file {}: {}", file_path, e);
+                        PasswordFile {
+                            salt: rand::thread_rng()
+                                .sample_iter(&Alphanumeric)
+                                .take(SALT_LENGTH)
+                                .collect(),
+                            passwords: HashMap::new(),
                         }
                     }
-                }
+                },
                 Err(e) => {
                     eprintln!("Error reading password file {}: {}", file_path, e);
                     PasswordFile {
-                        salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
+                        salt: rand::thread_rng()
+                            .sample_iter(&Alphanumeric)
+                            .take(SALT_LENGTH)
+                            .collect(),
                         passwords: HashMap::new(),
                     }
                 }
             }
         } else {
             PasswordFile {
-                salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
+                salt: rand::thread_rng()
+                    .sample_iter(&Alphanumeric)
+                    .take(SALT_LENGTH)
+                    .collect(),
                 passwords: HashMap::new(),
             }
         };
@@ -70,23 +77,23 @@ impl PasswordManager {
     pub fn initialize(&mut self, master_password: &str) -> Result<()> {
         let argon2 = argon2::Argon2::default();
         let mut key = [0u8; 32];
-        
+
         argon2.hash_password_into(
             master_password.as_bytes(),
             &self.password_file.salt,
             &mut key,
         )?;
-        
+
         self.cipher = Some(XChaCha20Poly1305::new(key.as_ref().into()));
         Ok(())
     }
 
-    pub fn store_password(&mut self, website: &str, username: &str, password: &str) -> Result<()> {
+    fn insert_password(&mut self, website: &str, username: &str, password: &str) -> Result<()> {
         let cipher = self.cipher.as_ref().ok_or(anyhow!("Not initialized"))?;
         let mut nonce = [0u8; NONCE_LENGTH];
         rand::thread_rng().fill_bytes(&mut nonce);
         let nonce = XNonce::from_slice(&nonce);
-        
+
         let data = format!("{}:{}", username, password);
         let ciphertext = cipher
             .encrypt(nonce, data.as_bytes())
@@ -100,13 +107,19 @@ impl PasswordManager {
             },
         );
 
+        Ok(())
+    }
+
+    pub fn store_password(&mut self, website: &str, username: &str, password: &str) -> Result<()> {
+        self.insert_password(website, username, password)?;
         self.save_to_file()?;
         Ok(())
     }
 
     pub fn get_password(&self, website: &str) -> Result<(String, String)> {
         let cipher = self.cipher.as_ref().ok_or(anyhow!("Not initialized"))?;
-        let entry = self.password_file
+        let entry = self
+            .password_file
             .passwords
             .get(website)
             .ok_or(anyhow!("Website not found"))?;
@@ -118,14 +131,21 @@ impl PasswordManager {
 
         let data = String::from_utf8(plaintext)?;
         let mut parts = data.split(':');
-        let username = parts.next().ok_or(anyhow!("Invalid data format"))?.to_string();
-        let password = parts.next().ok_or(anyhow!("Invalid data format"))?.to_string();
+        let username = parts
+            .next()
+            .ok_or(anyhow!("Invalid data format"))?
+            .to_string();
+        let password = parts
+            .next()
+            .ok_or(anyhow!("Invalid data format"))?
+            .to_string();
 
         Ok((username, password))
     }
 
     pub fn generate_password(&self, length: usize) -> String {
-        const CHARSET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()";
+        const CHARSET: &[u8] =
+            b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()";
         let mut rng = rand::thread_rng();
         (0..length)
             .map(|_| {
@@ -140,7 +160,7 @@ impl PasswordManager {
             .has_headers(true)
             .from_path(csv_path)
             .map_err(|e| anyhow!("Failed to open CSV file: {}", e))?;
-        
+
         for result in rdr.records() {
             let record = result.map_err(|e| anyhow!("Error reading CSV record: {}", e))?;
             let website = record.get(1).ok_or_else(|| {
@@ -161,10 +181,11 @@ impl PasswordManager {
                     record.iter().collect::<Vec<&str>>()
                 )
             })?;
-            
-            self.store_password(website, username, password)?;
+
+            self.insert_password(website, username, password)?;
         }
-        
+
+        self.save_to_file()?;
         Ok(())
     }
 
@@ -192,8 +213,11 @@ mod tests {
         cleanup_file(test_file); // Ensure clean state before test
 
         let pm = PasswordManager::new(test_file);
-        assert!(!pm.password_file.salt.is_empty(), "Salt should be generated for a new password manager.");
-        
+        assert!(
+            !pm.password_file.salt.is_empty(),
+            "Salt should be generated for a new password manager."
+        );
+
         // The PasswordManager::new creates an empty file if it doesn't exist, or reads it.
         // If it was newly created, it won't save the salt until a password is stored.
         // For this test, the salt is in memory. If the file was created, it would be empty.
@@ -209,15 +233,18 @@ mod tests {
         cleanup_file(test_file);
 
         let mut pm = PasswordManager::new(test_file);
-        pm.initialize("test_master_password").expect("Initialization failed");
+        pm.initialize("test_master_password")
+            .expect("Initialization failed");
 
         let website = "https://example.com";
         let username = "testuser";
         let password = "testpassword123";
 
-        pm.store_password(website, username, password).expect("Storing password failed");
-        
-        let (retrieved_username, retrieved_password) = pm.get_password(website).expect("Getting password failed");
+        pm.store_password(website, username, password)
+            .expect("Storing password failed");
+
+        let (retrieved_username, retrieved_password) =
+            pm.get_password(website).expect("Getting password failed");
 
         assert_eq!(retrieved_username, username);
         assert_eq!(retrieved_password, password);
@@ -231,10 +258,14 @@ mod tests {
         cleanup_file(test_file);
 
         let mut pm = PasswordManager::new(test_file);
-        pm.initialize("test_master_password").expect("Initialization failed");
+        pm.initialize("test_master_password")
+            .expect("Initialization failed");
 
         let result = pm.get_password("https://nonexistent.com");
-        assert!(result.is_err(), "Expected an error when getting a non-existent password.");
+        assert!(
+            result.is_err(),
+            "Expected an error when getting a non-existent password."
+        );
 
         cleanup_file(test_file);
     }
@@ -247,14 +278,22 @@ mod tests {
         let pm = PasswordManager::new(test_file);
         let length = 12;
         let password = pm.generate_password(length);
-        assert_eq!(password.len(), length, "Generated password has incorrect length.");
+        assert_eq!(
+            password.len(),
+            length,
+            "Generated password has incorrect length."
+        );
 
         // Optional: Check if password contains characters from the defined CHARSET
-        const CHARSET: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()";
+        const CHARSET: &[u8] =
+            b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()";
         for char_code in password.as_bytes() {
-            assert!(CHARSET.contains(char_code), "Generated password contains invalid character.");
+            assert!(
+                CHARSET.contains(char_code),
+                "Generated password contains invalid character."
+            );
         }
-        
+
         cleanup_file(test_file); // File might not be created, but cleanup is harmless
     }
 
@@ -273,21 +312,67 @@ mod tests {
         drop(file); // Ensure file is closed
 
         let mut pm = PasswordManager::new(pm_file_path);
-        pm.initialize("test_master_password").expect("Initialization failed");
+        pm.initialize("test_master_password")
+            .expect("Initialization failed");
 
         let import_result = pm.import_from_csv(csv_file_path);
-        assert!(import_result.is_ok(), "Import from CSV failed: {:?}", import_result.err());
+        assert!(
+            import_result.is_ok(),
+            "Import from CSV failed: {:?}",
+            import_result.err()
+        );
 
         // Verify imported passwords
-        let (user1_username, user1_password) = pm.get_password("https://example.com").expect("Failed to get password for example.com");
+        let (user1_username, user1_password) = pm
+            .get_password("https://example.com")
+            .expect("Failed to get password for example.com");
         assert_eq!(user1_username, "user1");
         assert_eq!(user1_password, "pass1");
 
-        let (user2_username, user2_password) = pm.get_password("https://another.org").expect("Failed to get password for another.org");
+        let (user2_username, user2_password) = pm
+            .get_password("https://another.org")
+            .expect("Failed to get password for another.org");
         assert_eq!(user2_username, "user2");
         assert_eq!(user2_password, "pass2");
-        
+
         cleanup_file(csv_file_path);
         cleanup_file(pm_file_path);
+    }
+}
+
+#[cfg(test)]
+mod bench {
+    use super::*;
+    use std::fs;
+    use std::io::Write;
+    use std::time::Instant;
+
+    #[test]
+    fn bench_import() {
+        let csv_file_path = "bench_import_data.csv";
+        let pm_file_path = "bench_passwords_import.enc";
+        let _ = fs::remove_file(csv_file_path);
+        let _ = fs::remove_file(pm_file_path);
+
+        let mut file = fs::File::create(csv_file_path).unwrap();
+        writeln!(file, "name,url,username,password").unwrap();
+        for i in 0..1000 {
+            writeln!(file, "Site{},https://site{}.com,user{},pass{}", i, i, i, i).unwrap();
+        }
+        drop(file);
+
+        let mut pm = PasswordManager::new(pm_file_path);
+        pm.initialize("test_master_password").unwrap();
+
+        let start = Instant::now();
+        pm.import_from_csv(csv_file_path).unwrap();
+        let duration = start.elapsed();
+
+        println!("--- BENCHMARK RESULTS ---");
+        println!("Importing 1000 records took: {:?}", duration);
+        println!("-------------------------");
+
+        let _ = fs::remove_file(csv_file_path);
+        let _ = fs::remove_file(pm_file_path);
     }
 }
