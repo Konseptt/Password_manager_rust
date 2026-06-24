@@ -13,11 +13,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4 # Updated to v4
+    - uses: actions/checkout@v4
+    - name: Install Linux GUI/clipboard build dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+          libxkbcommon-dev
     - name: Set up Rust
-      uses: actions/setup-rust@v1 # Or dtolnay/rust-toolchain@stable
-      with:
-        toolchain: stable
+      uses: dtolnay/rust-toolchain@stable
     - name: Cache Cargo dependencies
       uses: actions/cache@v3
       with:
