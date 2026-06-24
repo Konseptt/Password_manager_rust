@@ -7,6 +7,7 @@ use rand::{distributions::Alphanumeric, Rng, RngCore};  // Added RngCore
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::Path};
 use csv::ReaderBuilder;  // Added CSV reader
+use zeroize::Zeroize;
 
 const SALT_LENGTH: usize = 32;
 const NONCE_LENGTH: usize = 24;
@@ -78,6 +79,7 @@ impl PasswordManager {
         )?;
         
         self.cipher = Some(XChaCha20Poly1305::new(key.as_ref().into()));
+        key.zeroize();
         Ok(())
     }
 
