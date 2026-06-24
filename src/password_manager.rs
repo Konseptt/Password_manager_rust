@@ -23,6 +23,15 @@ struct PasswordFile {
     passwords: HashMap<String, PasswordEntry>,
 }
 
+impl Default for PasswordFile {
+    fn default() -> Self {
+        Self {
+            salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
+            passwords: HashMap::new(),
+        }
+    }
+}
+
 pub struct PasswordManager {
     file_path: String,
     cipher: Option<XChaCha20Poly1305>,
@@ -38,26 +47,17 @@ impl PasswordManager {
                         Ok(pf) => pf,
                         Err(e) => {
                             eprintln!("Error parsing password file {}: {}", file_path, e);
-                            PasswordFile {
-                                salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
-                                passwords: HashMap::new(),
-                            }
+                            PasswordFile::default()
                         }
                     }
                 }
                 Err(e) => {
                     eprintln!("Error reading password file {}: {}", file_path, e);
-                    PasswordFile {
-                        salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
-                        passwords: HashMap::new(),
-                    }
+                    PasswordFile::default()
                 }
             }
         } else {
-            PasswordFile {
-                salt: rand::thread_rng().sample_iter(&Alphanumeric).take(SALT_LENGTH).collect(),
-                passwords: HashMap::new(),
-            }
+            PasswordFile::default()
         };
 
         Self {
