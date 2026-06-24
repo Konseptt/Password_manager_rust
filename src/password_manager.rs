@@ -81,7 +81,7 @@ impl PasswordManager {
         Ok(())
     }
 
-    pub fn store_password(&mut self, website: &str, username: &str, password: &str) -> Result<()> {
+    fn store_password_internal(&mut self, website: &str, username: &str, password: &str) -> Result<()> {
         let cipher = self.cipher.as_ref().ok_or(anyhow!("Not initialized"))?;
         let mut nonce = [0u8; NONCE_LENGTH];
         rand::thread_rng().fill_bytes(&mut nonce);
@@ -100,6 +100,11 @@ impl PasswordManager {
             },
         );
 
+        Ok(())
+    }
+
+    pub fn store_password(&mut self, website: &str, username: &str, password: &str) -> Result<()> {
+        self.store_password_internal(website, username, password)?;
         self.save_to_file()?;
         Ok(())
     }
@@ -162,9 +167,10 @@ impl PasswordManager {
                 )
             })?;
             
-            self.store_password(website, username, password)?;
+            self.store_password_internal(website, username, password)?;
         }
         
+        self.save_to_file()?;
         Ok(())
     }
 
