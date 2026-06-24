@@ -1,1 +1,14 @@
 target/
+
+# Encrypted vault files and atomic-write temporaries
+*.enc
+*.enc.tmp
+
+# Plaintext CSV exports (may contain credentials)
+export.csv
+
+# Test artifacts
+test_*.csv
+
+# OS / editor cruft
+.DS_Store

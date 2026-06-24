@@ -20,14 +20,18 @@ It is a learning project, but I tried to keep the security building blocks serio
 
 ## What it does
 
-- Unlocks with a master password
+- Creates a vault with a master password, and **verifies that master password on every unlock** (a wrong password is rejected immediately, not silently accepted)
 - Derives an encryption key with Argon2
-- Stores website, username, and password entries in an encrypted JSON file
+- Stores website, username, and password entries in an encrypted JSON file, with each credential serialized as JSON so values containing `:` round-trip correctly
 - Uses XChaCha20-Poly1305 for authenticated encryption
-- Generates random passwords with symbols, numbers, and letters
-- Copies generated or retrieved passwords to the clipboard
-- Imports saved credentials from a CSV file
-- Includes unit tests for storing, retrieving, generating, and importing
+- Lists, searches, copies, and deletes saved entries
+- Generates random passwords with configurable character sets and shows a strength estimate
+- Copies generated or retrieved passwords to the clipboard and **auto-clears the clipboard after 30 seconds**
+- Shows/hides retrieved passwords and copies the username or password individually
+- Imports credentials from a CSV file (columns matched by header name) and exports the vault back to CSV
+- Changes the master password (re-encrypts the whole vault under a fresh salt) and locks the vault
+- Writes the vault atomically and, on Unix, with `0600` permissions; wipes key material and master passwords from memory with `zeroize`
+- Includes unit tests for verification, storing, retrieving, deleting, generating, importing, exporting, and changing the master password
 
 ## App flow
 
@@ -35,7 +39,8 @@ It is a learning project, but I tried to keep the security building blocks serio
 flowchart TD
   A[Open desktop app] --> B[Enter master password]
   B --> C[Argon2 derives encryption key]
-  C --> D[Initialize vault cipher]
+  C --> V[Verify master password against stored verifier]
+  V --> D[Unlock vault cipher]
   D --> E{Choose action}
   E -->|Store| F[Encrypt username and password]
   F --> G[Save encrypted entry to passwords.enc]
@@ -70,7 +75,8 @@ flowchart LR
 | Data format | `serde`, `serde_json` |
 | Randomness | `rand` |
 | Clipboard | `copypasta` |
-| CSV import | `csv` |
+| CSV import/export | `csv` |
+| Memory hygiene | `zeroize` |
 | Errors | `anyhow` |
 
 ## Run locally
@@ -87,8 +93,13 @@ cargo test
 
 ## CSV import format
 
-The current import code expects the URL, username, and password at indexes 1, 2, and 3 in each CSV row. That matches many exported password manager CSV formats where column 0 is a name or title.
+Import matches columns by header name. It looks for a URL column (`url`, `website`, `site`, `uri`, `login_uri`), a username column (`username`, `user`, `login`, `email`), and a password column (`password`, `pass`, `login_password`). If no matching headers are found it falls back to indexes 1, 2, and 3, which fits exports where column 0 is a name or title. Export writes `name,url,username,password`.
 
-## Security note
+## Security notes
 
-This is still a personal learning project. I would review file permissions, memory handling, CSV validation, and platform-specific clipboard behavior before treating it like a production vault.
+- The master password is verified on unlock via an encrypted verifier token.
+- Key material and master passwords are zeroized after use.
+- The vault is written atomically (temp file + rename) and set to `0600` on Unix.
+- Note that CSV **export and import handle plaintext credentials** — treat those files as sensitive and delete them when done.
+
+This is still a personal learning project. The clipboard auto-clears after 30 seconds, but other applications may still observe a copied secret within that window, and platform clipboard behavior varies. Review these trade-offs before treating it like a production vault.
