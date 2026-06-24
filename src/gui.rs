@@ -2,6 +2,26 @@ use crate::password_manager::PasswordManager;
 use eframe::egui::{self, RichText};
 use std::sync::{Arc, Mutex};
 use copypasta::{ClipboardContext, ClipboardProvider};
+use std::thread;
+use std::time::Duration;
+
+fn copy_to_clipboard_with_timeout(password: String) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut ctx = ClipboardContext::new()?;
+    ctx.set_contents(password.clone())?;
+
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(45));
+        if let Ok(mut ctx) = ClipboardContext::new() {
+            if let Ok(current_content) = ctx.get_contents() {
+                if current_content == password {
+                    let _ = ctx.set_contents("".to_string());
+                }
+            }
+        }
+    });
+
+    Ok(())
+}
 
 pub struct PasswordManagerApp {
     pm: Arc<Mutex<Option<PasswordManager>>>,
@@ -156,12 +176,9 @@ impl PasswordManagerApp {
                                 self.username = username;
                                 self.password = password.clone();
                                 // Copy password to clipboard automatically
-                                if let Ok(mut ctx) = ClipboardContext::new() {
-                                    if let Ok(_) = ctx.set_contents(password) {
-                                        self.message = "Password retrieved and copied to clipboard".to_string();
-                                    } else {
-                                        self.message = "Password retrieved but clipboard copy failed".to_string();
-                                    }
+                                match copy_to_clipboard_with_timeout(password) {
+                                    Ok(_) => self.message = "Password retrieved and copied to clipboard".to_string(),
+                                    Err(_) => self.message = "Password retrieved but clipboard copy failed".to_string(),
                                 }
                             }
                             Err(e) => self.message = format!("Error: {}", e),
@@ -232,11 +249,9 @@ impl PasswordManagerApp {
             self.password = pm.generate_password(length);
 
             // Copy to clipboard
-            if let Ok(mut ctx) = ClipboardContext::new() {
-                match ctx.set_contents(self.password.clone()) {
-                    Ok(_) => self.message = "Password generated and copied to clipboard".to_string(),
-                    Err(e) => self.message = format!("Generated but failed to copy: {}", e),
-                }
+            match copy_to_clipboard_with_timeout(self.password.clone()) {
+                Ok(_) => self.message = "Password generated and copied to clipboard".to_string(),
+                Err(e) => self.message = format!("Generated but failed to copy: {}", e),
             }
         }
     }
