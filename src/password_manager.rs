@@ -290,4 +290,88 @@ mod tests {
         cleanup_file(csv_file_path);
         cleanup_file(pm_file_path);
     }
+
+    #[test]
+    fn test_import_from_csv_file_not_found() {
+        let pm_file_path = "test_passwords_import_not_found.enc";
+        cleanup_file(pm_file_path);
+
+        let mut pm = PasswordManager::new(pm_file_path);
+        pm.initialize("test_master_password").expect("Initialization failed");
+
+        let result = pm.import_from_csv("non_existent_file.csv");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("Failed to open CSV file"));
+
+        cleanup_file(pm_file_path);
+    }
+
+    #[test]
+    fn test_import_from_csv_missing_url() {
+        let csv_file_path = "test_import_missing_url.csv";
+        let pm_file_path = "test_passwords_missing_url.enc";
+        cleanup_file(csv_file_path);
+        cleanup_file(pm_file_path);
+
+        let mut file = fs::File::create(csv_file_path).expect("Failed to create test CSV file");
+        writeln!(file, "name").expect("Write header failed");
+        writeln!(file, "ExampleSite").expect("Write row failed");
+        drop(file);
+
+        let mut pm = PasswordManager::new(pm_file_path);
+        pm.initialize("test_master_password").expect("Initialization failed");
+
+        let result = pm.import_from_csv(csv_file_path);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("Missing URL (expected at index 1)"));
+
+        cleanup_file(csv_file_path);
+        cleanup_file(pm_file_path);
+    }
+
+    #[test]
+    fn test_import_from_csv_missing_username() {
+        let csv_file_path = "test_import_missing_username.csv";
+        let pm_file_path = "test_passwords_missing_username.enc";
+        cleanup_file(csv_file_path);
+        cleanup_file(pm_file_path);
+
+        let mut file = fs::File::create(csv_file_path).expect("Failed to create test CSV file");
+        writeln!(file, "name,url").expect("Write header failed");
+        writeln!(file, "ExampleSite,https://example.com").expect("Write row failed");
+        drop(file);
+
+        let mut pm = PasswordManager::new(pm_file_path);
+        pm.initialize("test_master_password").expect("Initialization failed");
+
+        let result = pm.import_from_csv(csv_file_path);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("Missing Username (expected at index 2)"));
+
+        cleanup_file(csv_file_path);
+        cleanup_file(pm_file_path);
+    }
+
+    #[test]
+    fn test_import_from_csv_missing_password() {
+        let csv_file_path = "test_import_missing_password.csv";
+        let pm_file_path = "test_passwords_missing_password.enc";
+        cleanup_file(csv_file_path);
+        cleanup_file(pm_file_path);
+
+        let mut file = fs::File::create(csv_file_path).expect("Failed to create test CSV file");
+        writeln!(file, "name,url,username").expect("Write header failed");
+        writeln!(file, "ExampleSite,https://example.com,user1").expect("Write row failed");
+        drop(file);
+
+        let mut pm = PasswordManager::new(pm_file_path);
+        pm.initialize("test_master_password").expect("Initialization failed");
+
+        let result = pm.import_from_csv(csv_file_path);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("Missing Password (expected at index 3)"));
+
+        cleanup_file(csv_file_path);
+        cleanup_file(pm_file_path);
+    }
 }
