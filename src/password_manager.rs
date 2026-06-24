@@ -87,7 +87,8 @@ impl PasswordManager {
         rand::thread_rng().fill_bytes(&mut nonce);
         let nonce = XNonce::from_slice(&nonce);
         
-        let data = format!("{}:{}", username, password);
+        let data = serde_json::to_string(&(username, password))
+            .map_err(|e| anyhow!("Serialization failed: {}", e))?;
         let ciphertext = cipher
             .encrypt(nonce, data.as_bytes())
             .map_err(|e| anyhow!("Encryption failed: {}", e))?;
@@ -117,11 +118,16 @@ impl PasswordManager {
             .map_err(|e| anyhow!("Decryption failed: {}", e))?;
 
         let data = String::from_utf8(plaintext)?;
-        let mut parts = data.split(':');
-        let username = parts.next().ok_or(anyhow!("Invalid data format"))?.to_string();
-        let password = parts.next().ok_or(anyhow!("Invalid data format"))?.to_string();
 
-        Ok((username, password))
+        if let Ok((username, password)) = serde_json::from_str::<(String, String)>(&data) {
+            Ok((username, password))
+        } else {
+            // Fallback for backward compatibility
+            let mut parts = data.splitn(2, ':');
+            let username = parts.next().ok_or(anyhow!("Invalid data format"))?.to_string();
+            let password = parts.next().ok_or(anyhow!("Invalid data format"))?.to_string();
+            Ok((username, password))
+        }
     }
 
     pub fn generate_password(&self, length: usize) -> String {
@@ -199,6 +205,28 @@ mod tests {
         // For this test, the salt is in memory. If the file was created, it would be empty.
         // If we want to test file creation, we should store a password.
         // However, the requirement is to check `password_file.salt` in memory.
+
+        cleanup_file(test_file);
+    }
+
+    #[test]
+    fn test_store_and_get_password_with_colon() {
+        let test_file = "test_passwords_store_get_colon.enc";
+        cleanup_file(test_file);
+
+        let mut pm = PasswordManager::new(test_file);
+        pm.initialize("test_master_password").expect("Initialization failed");
+
+        let website = "https://example.com";
+        let username = "test:user";
+        let password = "test:password:123";
+
+        pm.store_password(website, username, password).expect("Storing password failed");
+
+        let (retrieved_username, retrieved_password) = pm.get_password(website).expect("Getting password failed");
+
+        assert_eq!(retrieved_username, username);
+        assert_eq!(retrieved_password, password);
 
         cleanup_file(test_file);
     }
