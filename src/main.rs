@@ -1,5 +1,5 @@
-mod password_manager;
 mod gui;
+mod password_manager;
 
 use gui::PasswordManagerApp;
 
@@ -8,7 +8,7 @@ fn main() -> eframe::Result<()> {
         initial_window_size: Some(egui::vec2(480.0, 640.0)),
         ..Default::default()
     };
-    
+
     eframe::run_native(
         "Password Manager",
         native_options,
