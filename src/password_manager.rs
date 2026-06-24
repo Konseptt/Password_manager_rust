@@ -259,6 +259,19 @@ mod tests {
     }
 
     #[test]
+    fn test_generate_password_length_zero() {
+        let test_file = "test_passwords_generate_zero.enc";
+        cleanup_file(test_file);
+
+        let pm = PasswordManager::new(test_file);
+        let password = pm.generate_password(0);
+        assert_eq!(password, "", "Generated password with length 0 should be an empty string.");
+        assert_eq!(password.len(), 0, "Generated password length should be 0.");
+
+        cleanup_file(test_file);
+    }
+
+    #[test]
     fn test_import_from_csv_basic() {
         let csv_file_path = "test_import_data.csv";
         let pm_file_path = "test_passwords_import.enc";
